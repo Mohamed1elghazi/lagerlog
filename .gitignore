@@ -17,7 +17,8 @@ CMakeCache.txt
 CMakeLists.txt.user*
 *.pro.user*
 .vs/
-.vscode/
+.vscode/*
+!.vscode/tasks.json
 .idea/
 
 # Local configuration (contains credentials)
