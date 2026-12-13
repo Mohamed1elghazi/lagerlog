@@ -76,15 +76,16 @@ Produktionslager/
 ├── config.example.ini            # template for config.ini
 ├── database/
 │   └── setup_produktionslager.sql  # schema, 1,000-row demo data per table, stored procedures
-├── docs/
-│   └── TROUBLESHOOTING.md
 ├── requirements-streamlit.txt    # optional companion dashboard dependencies
 ├── streamlit_app.py              # read-only inventory dashboard
 └── src/
     ├── main.cpp
-    ├── mainwindow.{h,cpp,ui}     # main window, role views, procedure calls
+    ├── mainwindow.{h,cpp,ui}     # main window and procedure calls
     ├── anmeldeseite.{h,cpp,ui}   # login dialog
     ├── databasemanager.{h,cpp}   # connection, authentication, procedure wrapper
+    ├── sessioncontroller.{h,cpp} # authenticated role and session lifecycle
+    ├── purchasingviewcontroller.{h,cpp} # purchasing models and filters
+    ├── warehouseviewcontroller.{h,cpp}  # warehouse model and filters
     ├── securityhelper.h          # password hashing
     ├── localdbrunner.h           # optional local MariaDB/MySQL launcher + seeding
     ├── theme.h                   # light/dark colour tokens and the global stylesheet
@@ -105,7 +106,8 @@ shows a read-only inventory dashboard.
 
 2. Copy `config.example.ini` to `config.ini` in the project root and configure
    the database connection. For safer access, use a database account with only
-   `SELECT` permission on the `artikel` table. Alternatively, set `DB_HOST`,
+   `SELECT` permission on `artikel`, `transaktionen`, and `lieferanten`.
+   Alternatively, set `DB_HOST`,
    `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` environment variables.
 3. Choose **Terminal → Run Task → Streamlit: Run inventory dashboard**. To
    install its dependencies from VS Code, run **Streamlit: Install dashboard
@@ -164,7 +166,7 @@ On first start the app seeds the database automatically if a MySQL/MariaDB clien
 mysql -u root -p < database/setup_produktionslager.sql
 ```
 
-MariaDB does not know `cte_max_recursion_depth`; use `max_recursive_iterations` instead (PowerShell example in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)). Re-importing drops and recreates all tables.
+MariaDB does not know `cte_max_recursion_depth`; the application replaces it with `max_recursive_iterations` when importing the seed. Re-importing drops and recreates all tables.
 
 ## Demo accounts
 
@@ -186,6 +188,6 @@ The seed script creates employees `1`–`1000`, all with the password **`12345`*
 * Stock bookings are plain stored procedures; there are no triggers enforcing roles or order-before-receipt rules.
 * `src/pics/pics.qrc` is empty; the icons referenced in `mainwindow.ui` (`submit.png`, `revert.png`, …) are not included, so those buttons show no icon.
 
-## Troubleshooting
+## License
 
-See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+This project is licensed under the [MIT License](LICENSE).

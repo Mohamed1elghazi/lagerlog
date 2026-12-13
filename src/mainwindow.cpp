@@ -229,7 +229,11 @@ void MainWindow::get_zugangsdaten(QString PersonalNr, QString Passwort)
         return;
     }
 
-    m_session.beginSession(PersonalNr, auth.userTyp, auth.fullName);
+    if (!m_session.beginSession(PersonalNr, auth.userTyp, auth.fullName)) {
+        anmeldeseite->showError(
+            "Die Datenbank enthält einen nicht unterstützten Benutzer-Typ.");
+        return;
+    }
     if (dashboardBtn) {
         dashboardBtn->setVisible(m_session.canOpenDashboard());
     }

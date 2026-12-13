@@ -18,7 +18,7 @@ public:
 
     explicit SessionController(QObject *parent = nullptr);
 
-    void beginSession(const QString &personalNumber, const QString &userType,
+    bool beginSession(const QString &personalNumber, const QString &userType,
                       const QString &fullName);
     void endSession();
 

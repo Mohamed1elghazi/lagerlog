@@ -58,8 +58,8 @@ void PurchasingViewController::clear()
             }
             tabPage->setProperty("filterLayout", false);
         }
-        m_views.clear();
     }
+    m_views.clear();
 }
 
 void PurchasingViewController::setupTable(QTableView *view, const QString &tableName,

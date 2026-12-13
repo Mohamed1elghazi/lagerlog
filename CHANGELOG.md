@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Reliability
+- Rejected unsupported database roles before activating a session.
+- Fixed purchasing view cleanup so every table model and filter is released during logout.
+
+### Repository
+- Added an MIT license and repository metadata.
+- Removed the internal troubleshooting document and its references.
+- Expanded Python and generated-file exclusions in `.gitignore`.
+
 ## 1.1.1 — Stable role switching and richer dashboard
 
 ### Role lifecycle

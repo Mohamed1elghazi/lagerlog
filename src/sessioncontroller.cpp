@@ -5,14 +5,19 @@ SessionController::SessionController(QObject *parent)
 {
 }
 
-void SessionController::beginSession(const QString &personalNumber, const QString &userType,
+bool SessionController::beginSession(const QString &personalNumber, const QString &userType,
                                      const QString &fullName)
 {
-    m_role = roleFromUserType(userType);
+    const Role role = roleFromUserType(userType);
+    if (role == Role::None || personalNumber.trimmed().isEmpty())
+        return false;
+
+    m_role = role;
     m_personalNumber = personalNumber.trimmed();
     m_userType = userType.trimmed();
     m_fullName = fullName.trimmed();
     emit sessionStarted();
+    return true;
 }
 
 void SessionController::endSession()
