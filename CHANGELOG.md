@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.1 — Stable role switching and richer dashboard
+
+### Role lifecycle
+- Added a dedicated session controller with typed roles and explicit session lifecycle.
+- Moved purchasing and warehouse models, filters, and cleanup into independent view controllers.
+- Removed shared role-model state from `MainWindow` to prevent stale widgets and crashes during role changes.
+- Prevented accidental closing of the final admin table tab.
+
+### Streamlit dashboard
+- Added overview, stock analysis, and transaction tabs.
+- Added stock-status, category, text, type, and date filters.
+- Added inventory-value metrics, stock warnings, and movement charts.
+- Added CSV export for filtered article lists and in-app usage guidance.
+- Kept all dashboard database operations read-only.
+
 ## 1.1.0 — Usability and new look
 
 ### New look
