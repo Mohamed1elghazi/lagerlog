@@ -87,11 +87,28 @@ inline QString friendlyDbError(const QString &raw)
     if (has("foreign key") || has("1452")) return "Eine der angegebenen Nummern (z. B. Lieferant) existiert nicht.";
     if (has("incorrect") || has("data truncated") || has("out of range") || has("data too long"))
         return "Ein Wert hat ein ungültiges Format oder ist zu groß.";
+    if (has("procedure") && (has("does not exist") || has("1305")))
+        return "Eine benötigte Datenbank-Prozedur fehlt. Bitte prüfen lassen, ob das Datenbank-Setup vollständig auf dieser Datenbank eingerichtet wurde.";
+    if (has("table") && (has("doesn't exist") || has("does not exist") || has("1146")))
+        return "Eine benötigte Datenbanktabelle fehlt. Bitte Datenbank und Schema-Version prüfen lassen.";
+    if (has("unknown column") || has("1054"))
+        return "Die Datenbank hat eine andere Spaltenstruktur als die Anwendung erwartet. Bitte das Schema prüfen lassen.";
+    if (has("no database selected"))
+        return "Es ist keine Datenbank ausgewählt. Bitte den Datenbanknamen in config.ini prüfen lassen.";
     if (has("lost connection") || has("gone away") || has("can't connect"))
         return "Die Verbindung zur Datenbank wurde unterbrochen. Bitte erneut versuchen oder neu anmelden.";
     if (has("access denied") || has("command denied"))
         return "Dafür fehlt die Berechtigung.";
-    return "Die Buchung konnte nicht ausgeführt werden.";
+
+    QString message = "Die Buchung konnte nicht ausgeführt werden.";
+    const QString detail = raw.simplified();
+    if (!detail.isEmpty()) {
+        message += "\nDatenbankmeldung: " + detail.left(240);
+        if (detail.size() > 240)
+            message += "...";
+    }
+    message += "\nBitte diese Meldung dem Administrator zeigen.";
+    return message;
 }
 
 // Rows of "id – name" for completers.

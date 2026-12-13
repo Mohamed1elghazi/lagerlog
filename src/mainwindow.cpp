@@ -10,6 +10,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -18,14 +19,19 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QMenuBar>
+#include <QProcess>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QRegularExpression>
 #include <QTextStream>
 #include <QShortcut>
 #include <QSettings>
 #include <QStatusBar>
 #include <QStringListModel>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTimer>
+#include <QUrl>
 #include <functional>
 
 namespace {
@@ -151,6 +157,10 @@ MainWindow::MainWindow(QWidget *parent)
     });
 
     setupTopUserBar();
+    dashboardStartupTimer = new QTimer(this);
+    dashboardStartupTimer->setInterval(250);
+    connect(dashboardStartupTimer, &QTimer::timeout,
+            this, &MainWindow::checkInventoryDashboardStartup);
     prepareUi();
 
     if (dbConnected) {
@@ -164,6 +174,7 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    stopInventoryDashboard();
     m_dbManager.disconnect();
     delete ui;
 }
@@ -186,6 +197,10 @@ void MainWindow::setupTopUserBar()
     themeBtn = new QPushButton(Theme::isDark() ? "Helles Design" : "Dunkles Design", cornerWidget);
     themeBtn->setToolTip("Zwischen hellem und dunklem Design wechseln");
 
+    dashboardBtn = new QPushButton("Lager-Dashboard", cornerWidget);
+    dashboardBtn->setToolTip("Lager-Dashboard im Browser öffnen");
+    dashboardBtn->setVisible(false);
+
     auto *logoutBtn = new QPushButton("Abmelden", cornerWidget);
     logoutBtn->setObjectName("dangerBtn");
     logoutBtn->setToolTip("Abmelden und zur Anmeldung zurückkehren");
@@ -194,6 +209,7 @@ void MainWindow::setupTopUserBar()
     layout->addWidget(exportBtn);
     layout->addWidget(pwBtn);
     layout->addWidget(themeBtn);
+    layout->addWidget(dashboardBtn);
     layout->addWidget(logoutBtn);
 
     menuBar()->setCornerWidget(cornerWidget, Qt::TopRightCorner);
@@ -201,6 +217,7 @@ void MainWindow::setupTopUserBar()
     connect(exportBtn, &QPushButton::clicked, this, &MainWindow::exportCurrentTableToCsv);
     connect(pwBtn, &QPushButton::clicked, this, &MainWindow::passwortAendernDialog);
     connect(themeBtn, &QPushButton::clicked, this, &MainWindow::toggleTheme);
+    connect(dashboardBtn, &QPushButton::clicked, this, &MainWindow::openInventoryDashboard);
     connect(logoutBtn, &QPushButton::clicked, this, &MainWindow::abmeldenUndWechseln);
 }
 
@@ -214,11 +231,14 @@ void MainWindow::get_zugangsdaten(QString PersonalNr, QString Passwort)
 
     currentPersonalNr = PersonalNr.trimmed();
     currentUserTyp = auth.userTyp;
+    if (dashboardBtn) {
+        dashboardBtn->setVisible(
+            currentUserTyp == "admin" || currentUserTyp == "Kaufleute");
+    }
     anmeldeseite->rememberLogin(currentPersonalNr);
     fillPersonalNr();
     if (currentUserTyp != "admin")
         loadIdCompleters();
-    UiRedesign::transformAdminUI(ui, ui->stackedWidget->widget(0));
 
     if (userStatusLabel) {
         const QString displayName = auth.fullName.isEmpty() ? currentPersonalNr : auth.fullName;
@@ -280,12 +300,14 @@ void MainWindow::get_zugangsdaten(QString PersonalNr, QString Passwort)
                 old->deleteLater();
             }
             QFrame *bar = TableModels::buildFilterBar(proxyModel, typeAndDate);
+            bar->setObjectName("tableFilterBar");
             bar->setParent(tabPage);
             static_cast<QVBoxLayout*>(tabPage->layout())->insertWidget(0, bar);
         }
     };
 
     if (currentUserTyp == "admin") {
+        UiRedesign::transformAdminUI(ui, ui->stackedWidget->widget(0));
         setWindowTitle("Produktionslager — Administrator");
         ui->stackedWidget->setCurrentIndex(0);
         const QStringList tables = m_dbManager.fetchTableNames();
@@ -310,6 +332,7 @@ void MainWindow::get_zugangsdaten(QString PersonalNr, QString Passwort)
 
 void MainWindow::resetSessionState()
 {
+    stopInventoryDashboard();
     saveTableLayouts();
     if (auto *warn = findChild<QTimer*>("sessionWarnTimer"))
         warn->stop();
@@ -323,13 +346,44 @@ void MainWindow::resetSessionState()
     open_tables.clear();
     models_list.clear();
     list_fieldname_add.clear();
-    lagerArtikelModel = nullptr;
-    lagerProxy = nullptr;
+
+    for (QSqlRelationalTableModel *model : kaufModels) {
+        if (!model)
+            continue;
+        if (auto *view = qobject_cast<QTableView *>(model->parent()))
+            view->setModel(nullptr);
+        delete model;
+    }
     kaufModels.clear();
+
+    for (QTableView *view : {ui->artikel_View, ui->transaktionen_View, ui->lieferanten_View}) {
+        view->setModel(nullptr);
+        if (QWidget *tabPage = view->parentWidget()) {
+            for (QFrame *bar : tabPage->findChildren<QFrame*>("tableFilterBar",
+                                                              Qt::FindDirectChildrenOnly)) {
+                if (QLayout *layout = tabPage->layout())
+                    layout->removeWidget(bar);
+                delete bar;
+            }
+            tabPage->setProperty("filterLayout", false);
+        }
+    }
+
+    if (lagerArtikelModel) {
+        ui->tableView_user2->setModel(nullptr);
+        delete lagerArtikelModel;
+        lagerArtikelModel = nullptr;
+    }
+    lagerProxy = nullptr;
+
     ui->tableView_user2->setProperty("layoutRestored", false);
 
     ui->treeWidget->clear();
-    ui->tabWidget->clear();
+    while (ui->tabWidget->count() > 0) {
+        QWidget *page = ui->tabWidget->widget(0);
+        ui->tabWidget->removeTab(0);
+        delete page;
+    }
     ui->submit_5->setEnabled(false);
     ui->revert_5->setEnabled(false);
 
@@ -345,11 +399,219 @@ void MainWindow::resetSessionState()
     currentUserTyp.clear();
     if (userStatusLabel)
         userStatusLabel->clear();
+    if (dashboardBtn)
+        dashboardBtn->setVisible(false);
 
     clicked_index = 0;
     models_list_count = -1;
     Ncurtab_click_drag = false;
     Ncurtab_click_Ndrag = true;
+}
+
+void MainWindow::openInventoryDashboard()
+{
+    if (currentPersonalNr.isEmpty() ||
+        (currentUserTyp != "admin" && currentUserTyp != "Kaufleute")) {
+        return;
+    }
+
+    const QUrl dashboardUrl("http://127.0.0.1:8501");
+    if (dashboardProcess && dashboardProcess->state() != QProcess::NotRunning) {
+        if (dashboardReady && !QDesktopServices::openUrl(dashboardUrl)) {
+            QMessageBox::information(
+                this, "Lager-Dashboard",
+                "Öffnen Sie das Dashboard im Browser unter " + dashboardUrl.toString());
+        }
+        return;
+    }
+
+    const QString appDirectory = QCoreApplication::applicationDirPath();
+    const QString dashboardPath = appDirectory + "/streamlit_app.py";
+    if (!QFile::exists(dashboardPath)) {
+        QMessageBox::warning(
+            this, "Lager-Dashboard nicht gefunden",
+            "streamlit_app.py fehlt neben der Anwendung. Erstellen Sie das Programm "
+            "mit CMake neu oder starten Sie das Dashboard über VS Code.");
+        return;
+    }
+
+    QTcpSocket existingServerProbe;
+    existingServerProbe.connectToHost(QHostAddress::LocalHost, 8501);
+    if (existingServerProbe.waitForConnected(100)) {
+        if (!QDesktopServices::openUrl(dashboardUrl)) {
+            QMessageBox::information(
+                this, "Lager-Dashboard",
+                "Öffnen Sie das Dashboard im Browser unter " + dashboardUrl.toString());
+        } else {
+            statusBar()->showMessage("Lager-Dashboard geöffnet.", 5000);
+        }
+        return;
+    }
+
+    QTcpServer portCheck;
+    if (!portCheck.listen(QHostAddress::LocalHost, 8501)) {
+        QMessageBox::warning(
+            this, "Lager-Dashboard nicht verfügbar",
+            "Port 8501 wird bereits verwendet. Schließen Sie das andere Dashboard "
+            "oder beenden Sie den Prozess, der den Port belegt.");
+        return;
+    }
+    portCheck.close();
+
+    QString python = qEnvironmentVariable("STREAMLIT_PYTHON").trimmed();
+    QStringList arguments;
+    if (python.isEmpty()) {
+        python = QStandardPaths::findExecutable("py");
+        if (!python.isEmpty()) {
+            arguments.append("-3");
+        } else {
+            python = QStandardPaths::findExecutable("python");
+            if (python.isEmpty())
+                python = QStandardPaths::findExecutable("python3");
+        }
+    }
+    if (python.isEmpty()) {
+        QMessageBox::warning(
+            this, "Python nicht gefunden",
+            "Installieren Sie Python oder setzen Sie die Umgebungsvariable "
+            "STREAMLIT_PYTHON auf den Pfad Ihres Python-Interpreters.");
+        return;
+    }
+
+    arguments << "-m" << "streamlit" << "run" << dashboardPath
+              << "--server.address=127.0.0.1"
+              << "--server.port=8501";
+
+    dashboardProcessOutput.clear();
+    dashboardStartupChecks = 0;
+    dashboardReady = false;
+    dashboardProcess = new QProcess(this);
+    dashboardProcess->setProgram(python);
+    dashboardProcess->setArguments(arguments);
+    dashboardProcess->setWorkingDirectory(appDirectory);
+    dashboardProcess->setProcessChannelMode(QProcess::MergedChannels);
+
+    QProcess *process = dashboardProcess;
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, process]() {
+        if (dashboardProcess != process)
+            return;
+        dashboardProcessOutput += QString::fromLocal8Bit(process->readAllStandardOutput());
+        if (dashboardProcessOutput.size() > 4000)
+            dashboardProcessOutput = dashboardProcessOutput.right(4000);
+    });
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart || dashboardProcess != process)
+            return;
+
+        dashboardStartupTimer->stop();
+        dashboardProcess = nullptr;
+        if (dashboardBtn) {
+            dashboardBtn->setText("Lager-Dashboard");
+            dashboardBtn->setEnabled(true);
+        }
+        QMessageBox::warning(
+            this, "Python konnte nicht gestartet werden",
+            process->errorString() +
+            "\nPrüfen Sie Python und setzen Sie bei Bedarf STREAMLIT_PYTHON.");
+        process->deleteLater();
+    });
+    connect(process, &QProcess::finished, this,
+            [this, process](int exitCode, QProcess::ExitStatus) {
+        if (dashboardProcess != process)
+            return;
+
+        const bool failedDuringStartup = !dashboardReady;
+        dashboardStartupTimer->stop();
+        dashboardProcessOutput += QString::fromLocal8Bit(process->readAllStandardOutput());
+        dashboardReady = false;
+        dashboardProcess = nullptr;
+        if (dashboardBtn) {
+            dashboardBtn->setText("Lager-Dashboard");
+            dashboardBtn->setEnabled(true);
+        }
+
+        const QString output = dashboardProcessOutput.trimmed();
+        process->deleteLater();
+        if (currentPersonalNr.isEmpty())
+            return;
+        if (failedDuringStartup) {
+            QMessageBox::warning(
+                this, "Lager-Dashboard konnte nicht gestartet werden",
+                QString("Streamlit wurde mit Exit-Code %1 beendet. Installieren Sie "
+                        "die Abhängigkeiten über die VS-Code-Aufgabe.\n\n%2")
+                    .arg(exitCode)
+                    .arg(output));
+        } else {
+            statusBar()->showMessage("Das Lager-Dashboard wurde beendet.", 5000);
+        }
+    });
+
+    dashboardBtn->setEnabled(false);
+    dashboardBtn->setText("Dashboard startet …");
+    statusBar()->showMessage("Lager-Dashboard wird gestartet …");
+    dashboardStartupTimer->start();
+    process->start();
+}
+
+void MainWindow::checkInventoryDashboardStartup()
+{
+    if (!dashboardProcess || dashboardProcess->state() == QProcess::NotRunning)
+        return;
+
+    QTcpSocket probe;
+    probe.connectToHost(QHostAddress::LocalHost, 8501);
+    if (probe.waitForConnected(100)) {
+        dashboardStartupTimer->stop();
+        dashboardReady = true;
+        if (dashboardBtn) {
+            dashboardBtn->setText("Lager-Dashboard");
+            dashboardBtn->setEnabled(true);
+        }
+        statusBar()->showMessage("Lager-Dashboard geöffnet.", 5000);
+        if (!QDesktopServices::openUrl(QUrl("http://127.0.0.1:8501"))) {
+            QMessageBox::information(
+                this, "Lager-Dashboard",
+                "Öffnen Sie das Dashboard im Browser unter http://127.0.0.1:8501.");
+        }
+        return;
+    }
+
+    if (++dashboardStartupChecks >= 80) {
+        dashboardStartupTimer->stop();
+        const QString output = dashboardProcessOutput.trimmed();
+        stopInventoryDashboard();
+        QMessageBox::warning(
+            this, "Lager-Dashboard antwortet nicht",
+            "Streamlit hat nach 20 Sekunden nicht auf Port 8501 geantwortet. "
+            "Prüfen Sie, ob Streamlit installiert ist.\n\n" + output);
+    }
+}
+
+void MainWindow::stopInventoryDashboard()
+{
+    if (dashboardStartupTimer)
+        dashboardStartupTimer->stop();
+    dashboardReady = false;
+
+    if (dashboardProcess) {
+        QProcess *process = dashboardProcess;
+        dashboardProcess = nullptr;
+        disconnect(process, nullptr, this, nullptr);
+        if (process->state() != QProcess::NotRunning) {
+            process->terminate();
+            if (!process->waitForFinished(2000)) {
+                process->kill();
+                process->waitForFinished(1000);
+            }
+        }
+        process->deleteLater();
+    }
+
+    if (dashboardBtn) {
+        dashboardBtn->setText("Lager-Dashboard");
+        dashboardBtn->setEnabled(true);
+    }
 }
 
 void MainWindow::abmeldenUndWechseln()
@@ -1066,6 +1328,12 @@ void MainWindow::on_tabWidget_tabCloseRequested(int index)
     if (index < 0 || index >= models_list.size())
         return;
 
+    if (ui->tabWidget->count() == 1) {
+        statusBar()->showMessage(
+            "Der letzte geöffnete Tabellenreiter bleibt offen.", 5000);
+        return;
+    }
+
     if (modelDirty(models_list.at(index))) {
         const auto reply = QMessageBox::question(
             this, "Ungespeicherte Änderungen",
@@ -1080,11 +1348,13 @@ void MainWindow::on_tabWidget_tabCloseRequested(int index)
         }
     }
 
+    QWidget *tabPage = ui->tabWidget->widget(index);
     ui->tabWidget->removeTab(index);
     open_tables.removeAt(index);
     models_list.removeAt(index);
     Table_views.removeAt(index);
     list_fieldname_add.clear();
+    delete tabPage;
 
     const int newIndex = ui->tabWidget->currentIndex();
     if (newIndex >= 0 && newIndex < models_list.size()) {
