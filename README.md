@@ -48,11 +48,15 @@ All bookings go through stored procedures defined in `database/setup_produktions
 ```text
 Produktionslager/
 ├── CMakeLists.txt
+├── .vscode/
+│   └── tasks.json                # workspace-relative dashboard tasks
 ├── config.example.ini            # template for config.ini
 ├── database/
 │   └── setup_produktionslager.sql  # schema, 1,000-row demo data per table, stored procedures
 ├── docs/
 │   └── TROUBLESHOOTING.md
+├── requirements-streamlit.txt    # optional companion dashboard dependencies
+├── streamlit_app.py              # read-only inventory dashboard
 └── src/
     ├── main.cpp
     ├── mainwindow.{h,cpp,ui}     # main window, role views, procedure calls
@@ -68,6 +72,37 @@ Produktionslager/
 ```
 
 ## Getting started
+
+### Streamlit inventory dashboard
+
+The optional Streamlit companion runs separately from the Qt desktop app and
+shows a read-only inventory dashboard.
+
+1. In VS Code, select your Python interpreter.
+2. Copy `config.example.ini` to `config.ini` in the project root and configure
+   the database connection. For safer access, use a database account with only
+   `SELECT` permission on the `artikel` table. Alternatively, set `DB_HOST`,
+   `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` environment variables.
+3. Choose **Terminal → Run Task → Streamlit: Run inventory dashboard**. To
+   install its dependencies from VS Code, run **Streamlit: Install dashboard
+   dependencies** from the same menu.
+
+Both tasks use the current workspace folder, so they work without a fixed
+project path. The dashboard caches results for 30 seconds; use **Daten
+aktualisieren** to refresh immediately. `config.ini` is excluded from Git.
+
+### Private online access
+
+For staff access from outside your network, use a named Cloudflare Tunnel
+protected by a Cloudflare Access application (or an equivalent identity-aware
+tunnel). Cloudflare's route requires an account and a domain you control that
+is configured with Cloudflare; domain registration may have a cost. Configure
+Access to allow only authorized staff accounts, then route the tunnel hostname
+to `http://127.0.0.1:8501`. The VS Code task binds Streamlit to localhost only.
+
+Do not use an unauthenticated quick tunnel, forward port 8501 on your router,
+or expose the MySQL/MariaDB port. Keep tunnel credentials out of the project.
+The PC running Streamlit and the database must stay online for the URL to work.
 
 ### Prerequisites
 * C++17 compiler (GCC / MinGW-w64 / MSVC / Clang)
