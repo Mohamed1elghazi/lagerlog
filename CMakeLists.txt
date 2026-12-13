@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(Produktionslager VERSION 1.1.0 LANGUAGES CXX)
+project(Produktionslager VERSION 1.1.1 LANGUAGES CXX)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -26,6 +26,12 @@ set(PROJECT_SOURCES
     src/anmeldeseite.ui
     src/databasemanager.cpp
     src/databasemanager.h
+    src/purchasingviewcontroller.cpp
+    src/purchasingviewcontroller.h
+    src/sessioncontroller.cpp
+    src/sessioncontroller.h
+    src/warehouseviewcontroller.cpp
+    src/warehouseviewcontroller.h
     src/securityhelper.h
     src/localdbrunner.h
     src/redesign.h

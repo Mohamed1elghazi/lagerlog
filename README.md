@@ -2,7 +2,7 @@
 
 A desktop application for managing a production warehouse, built with **C++17**, **Qt (Widgets & SQL)** and **MySQL / MariaDB**. It features role-based screens, stored-procedure based stock bookings, salted password hashing and an inactivity auto-logout. The UI is in German.
 
-> **New in 1.1.0:** light/dark theme, searchable number fields, input validation, low-stock highlighting, unsaved-changes protection and more. See [CHANGELOG.md](CHANGELOG.md).
+> **New in 1.1.1:** safer role switching, isolated role views, and an expanded Streamlit dashboard. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -27,6 +27,16 @@ All bookings go through stored procedures defined in `database/setup_produktions
 * **Login:** inline error message, show-password option, Caps Lock hint, optional "remember personnel number".
 * **Session timeout warning** in the status bar one minute before the automatic logout.
 * Column widths and sort order of the warehouse and purchasing tables are remembered.
+
+### Streamlit dashboard
+
+* Overview metrics for article count, critical stock, units, and inventory value.
+* Interactive category, stock-status, and text filters.
+* Stock charts comparing current inventory with minimum levels.
+* Prioritized alerts for empty and critically low articles.
+* Transaction filters by type and date, including daily movement charts.
+* CSV export for the currently filtered article list.
+* In-app guidance for stock statuses and dashboard behavior.
 
 | Shortcut | Action |
 | :--- | :--- |

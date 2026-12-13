@@ -108,7 +108,7 @@ MainWindow::MainWindow(QWidget *parent)
     sessionTimer->setInterval(timeoutMs);
     sessionTimer->setSingleShot(true);
     connect(sessionTimer, &QTimer::timeout, this, [this]() {
-        if (currentPersonalNr.isEmpty())
+        if (!m_session.isActive())
             return;
         resetSessionState();
         hide();
@@ -123,7 +123,7 @@ MainWindow::MainWindow(QWidget *parent)
     warnTimer->setInterval(timeoutMs - warnLeadMs);
     warnTimer->setSingleShot(true);
     connect(warnTimer, &QTimer::timeout, this, [this, warnLeadMs]() {
-        if (currentPersonalNr.isEmpty())
+        if (!m_session.isActive())
             return;
         bool dirty = false;
         for (auto *m : models_list)
@@ -229,20 +229,18 @@ void MainWindow::get_zugangsdaten(QString PersonalNr, QString Passwort)
         return;
     }
 
-    currentPersonalNr = PersonalNr.trimmed();
-    currentUserTyp = auth.userTyp;
+    m_session.beginSession(PersonalNr, auth.userTyp, auth.fullName);
     if (dashboardBtn) {
-        dashboardBtn->setVisible(
-            currentUserTyp == "admin" || currentUserTyp == "Kaufleute");
+        dashboardBtn->setVisible(m_session.canOpenDashboard());
     }
-    anmeldeseite->rememberLogin(currentPersonalNr);
+    anmeldeseite->rememberLogin(m_session.personalNumber());
     fillPersonalNr();
-    if (currentUserTyp != "admin")
+    if (m_session.role() != SessionController::Role::Admin)
         loadIdCompleters();
 
     if (userStatusLabel) {
-        const QString displayName = auth.fullName.isEmpty() ? currentPersonalNr : auth.fullName;
-        userStatusLabel->setText(QString("Angemeldet: %1 (%2)").arg(displayName, currentUserTyp));
+        userStatusLabel->setText(
+            QString("Angemeldet: %1 (%2)").arg(m_session.displayName(), m_session.roleName()));
     }
 
     if (auto *timer = findChild<QTimer*>("sessionTimeoutTimer"))
@@ -254,59 +252,9 @@ void MainWindow::get_zugangsdaten(QString PersonalNr, QString Passwort)
     anmeldeseite->accept();
     anmeldeseite->close();
     show();
-    statusBar()->showMessage("Angemeldet als " + (auth.fullName.isEmpty() ? currentPersonalNr : auth.fullName), 5000);
+    statusBar()->showMessage("Angemeldet als " + m_session.displayName(), 5000);
 
-    auto setupReadOnlyTable = [this](QTableView *view, const QString &tableName, bool typeAndDate) {
-        view->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        view->setSelectionBehavior(QAbstractItemView::SelectRows);
-        view->setSelectionMode(QAbstractItemView::SingleSelection);
-        view->setTabKeyNavigation(true);
-        view->setSortingEnabled(true);
-        view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-        UiHelpers::polishTable(view);
-
-        auto *model = new QSqlRelationalTableModel(view, m_dbManager.database());
-        model->setTable(tableName);
-        model->select();
-        while (model->canFetchMore())
-            model->fetchMore();
-        kaufModels.append(model);
-
-        auto *proxyModel = new TableModels::SmartProxyModel(model);
-        if (typeAndDate) {
-            proxyModel->setTypeColumn("typ");
-            proxyModel->setDateColumn("datum");
-        }
-        proxyModel->setSourceModel(model);
-        proxyModel->setHighlightLowStock(tableName == "artikel");
-        view->setModel(proxyModel);
-        view->resizeColumnsToContents();
-        UiHelpers::restoreHeaderState(view, "kauf_" + tableName);
-        view->horizontalHeader()->setStretchLastSection(true);
-
-        // search / filter strip above the table
-        if (QWidget *tabPage = view->parentWidget()) {
-            if (!tabPage->property("filterLayout").toBool()) {
-                UiRedesign::clearLayout(tabPage);
-                auto *v = new QVBoxLayout(tabPage);
-                v->setContentsMargins(12, 12, 12, 12);
-                v->setSpacing(10);
-                v->addWidget(view, 1);
-                tabPage->setProperty("filterLayout", true);
-            }
-            if (QFrame *old = tabPage->findChild<QFrame*>("kpiCard", Qt::FindDirectChildrenOnly)) {
-                tabPage->layout()->removeWidget(old);
-                old->hide();
-                old->deleteLater();
-            }
-            QFrame *bar = TableModels::buildFilterBar(proxyModel, typeAndDate);
-            bar->setObjectName("tableFilterBar");
-            bar->setParent(tabPage);
-            static_cast<QVBoxLayout*>(tabPage->layout())->insertWidget(0, bar);
-        }
-    };
-
-    if (currentUserTyp == "admin") {
+    if (m_session.role() == SessionController::Role::Admin) {
         UiRedesign::transformAdminUI(ui, ui->stackedWidget->widget(0));
         setWindowTitle("Produktionslager — Administrator");
         ui->stackedWidget->setCurrentIndex(0);
@@ -317,16 +265,15 @@ void MainWindow::get_zugangsdaten(QString PersonalNr, QString Passwort)
             item->setText(0, tableName);
             item->setIcon(0, style()->standardIcon(QStyle::SP_FileDialogDetailedView));
         }
-    } else if (currentUserTyp == "Lagermitarbeiter") {
+    } else if (m_session.role() == SessionController::Role::Warehouse) {
         ui->stackedWidget->setCurrentIndex(1);
         setupLagermitarbeiterView();
-    } else if (currentUserTyp == "Kaufleute") {
+    } else if (m_session.role() == SessionController::Role::Purchasing) {
         UiRedesign::transformKaufleuteUI(ui, ui->stackedWidget->widget(2));
         setWindowTitle("Produktionslager — Kaufleute");
         ui->stackedWidget->setCurrentIndex(2);
-        setupReadOnlyTable(ui->artikel_View, "artikel", false);
-        setupReadOnlyTable(ui->transaktionen_View, "transaktionen", true);
-        setupReadOnlyTable(ui->lieferanten_View, "lieferanten", false);
+        m_purchasingView.setup(ui->artikel_View, ui->transaktionen_View,
+                               ui->lieferanten_View, m_dbManager.database());
     }
 }
 
@@ -347,34 +294,9 @@ void MainWindow::resetSessionState()
     models_list.clear();
     list_fieldname_add.clear();
 
-    for (QSqlRelationalTableModel *model : kaufModels) {
-        if (!model)
-            continue;
-        if (auto *view = qobject_cast<QTableView *>(model->parent()))
-            view->setModel(nullptr);
-        delete model;
-    }
-    kaufModels.clear();
+    m_purchasingView.clear();
 
-    for (QTableView *view : {ui->artikel_View, ui->transaktionen_View, ui->lieferanten_View}) {
-        view->setModel(nullptr);
-        if (QWidget *tabPage = view->parentWidget()) {
-            for (QFrame *bar : tabPage->findChildren<QFrame*>("tableFilterBar",
-                                                              Qt::FindDirectChildrenOnly)) {
-                if (QLayout *layout = tabPage->layout())
-                    layout->removeWidget(bar);
-                delete bar;
-            }
-            tabPage->setProperty("filterLayout", false);
-        }
-    }
-
-    if (lagerArtikelModel) {
-        ui->tableView_user2->setModel(nullptr);
-        delete lagerArtikelModel;
-        lagerArtikelModel = nullptr;
-    }
-    lagerProxy = nullptr;
+    m_warehouseView.clear();
 
     ui->tableView_user2->setProperty("layoutRestored", false);
 
@@ -395,8 +317,7 @@ void MainWindow::resetSessionState()
     for (QLineEdit *le : findChildren<QLineEdit*>())
         le->clear();
 
-    currentPersonalNr.clear();
-    currentUserTyp.clear();
+    m_session.endSession();
     if (userStatusLabel)
         userStatusLabel->clear();
     if (dashboardBtn)
@@ -410,8 +331,7 @@ void MainWindow::resetSessionState()
 
 void MainWindow::openInventoryDashboard()
 {
-    if (currentPersonalNr.isEmpty() ||
-        (currentUserTyp != "admin" && currentUserTyp != "Kaufleute")) {
+    if (!m_session.canOpenDashboard()) {
         return;
     }
 
@@ -533,7 +453,7 @@ void MainWindow::openInventoryDashboard()
 
         const QString output = dashboardProcessOutput.trimmed();
         process->deleteLater();
-        if (currentPersonalNr.isEmpty())
+        if (!m_session.isActive())
             return;
         if (failedDuringStartup) {
             QMessageBox::warning(
@@ -663,7 +583,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
 void MainWindow::passwortAendernDialog()
 {
-    if (currentPersonalNr.isEmpty())
+    if (!m_session.isActive())
         return;
 
     QDialog dlg(this);
@@ -695,7 +615,7 @@ void MainWindow::passwortAendernDialog()
     }
 
     QString err;
-    if (m_dbManager.changePassword(currentPersonalNr, altEdit->text(), neuEdit1->text(), err)) {
+    if (m_dbManager.changePassword(m_session.personalNumber(), altEdit->text(), neuEdit1->text(), err)) {
         QMessageBox::information(this, "Erfolg", "Ihr Passwort wurde erfolgreich geändert.");
     } else {
         QMessageBox::warning(this, "Fehler", err);
@@ -1400,148 +1320,14 @@ void MainWindow::keyReleaseEvent(QKeyEvent *event)
 
 void MainWindow::refreshLagermitarbeiterTable()
 {
-    if (!lagerArtikelModel)
-        return;
-
-    lagerArtikelModel->select();
-    while (lagerArtikelModel->canFetchMore())
-        lagerArtikelModel->fetchMore();
-
-    if (!ui->tableView_user2->property("layoutRestored").toBool())
-        ui->tableView_user2->resizeColumnsToContents();
-
-    const int total = lagerArtikelModel->rowCount();
-    const int lowStock = lagerProxy ? lagerProxy->lowStockCount() : 0;
-
-    if (auto *lbl = ui->stackedWidget->widget(1)->findChild<QLabel*>("lagerInfoLabel")) {
-        lbl->setText(QString("%1 Artikel  ·  %2 unter Mindestbestand").arg(total).arg(lowStock));
-        UiHelpers::setStyleProp(lbl, "state", QString(lowStock > 0 ? "warn" : "ok"));
-    }
+    m_warehouseView.refresh();
 }
 
 void MainWindow::setupLagermitarbeiterView()
 {
     setWindowTitle("Produktionslager — Lagermitarbeiter");
-
-    QWidget *lagerPage = ui->stackedWidget->widget(1);
-    QLayout *pageLayout = lagerPage->layout();
-
-    if (auto *innerTabs = lagerPage->findChild<QTabWidget*>())
-        innerTabs->setTabText(0, "Artikeltabelle");
-
-    ui->persnr_2->setText(currentPersonalNr);
-    ui->persnr_5->setText(currentPersonalNr);
-    ui->Personal_nr->setText(currentPersonalNr);
-
-    ui->tableView_user2->setAlternatingRowColors(true);
-    ui->tableView_user2->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    ui->tableView_user2->setSelectionBehavior(QAbstractItemView::SelectRows);
-    ui->tableView_user2->setSelectionMode(QAbstractItemView::SingleSelection);
-    ui->tableView_user2->setSortingEnabled(true);
-    ui->tableView_user2->verticalHeader()->setVisible(false);
-
-    lagerArtikelModel = new QSqlRelationalTableModel(ui->tableView_user2, m_dbManager.database());
-    lagerArtikelModel->setTable("artikel");
-
-    if (!lagerPage->findChild<QLineEdit*>("lagerSearchEdit") && pageLayout) {
-        auto *topBar = new QHBoxLayout();
-
-        auto *colBox = new QComboBox(lagerPage);
-        colBox->setObjectName("lagerColBox");
-        colBox->addItem("Alle Spalten", -1);
-
-        const int idxArtikelNr   = lagerArtikelModel->fieldIndex("artikel_id");
-        const int idxBezeichnung = lagerArtikelModel->fieldIndex("Bezeichnung");
-        const int idxBestand     = lagerArtikelModel->fieldIndex("Bestand");
-        const int idxRegalNr     = lagerArtikelModel->fieldIndex("regal_nr");
-        const int idxLieferantNr = lagerArtikelModel->fieldIndex("lieferant_id");
-        const int idxKategorie   = lagerArtikelModel->fieldIndex("Kategorie");
-
-        if (idxArtikelNr >= 0)   colBox->addItem("ArtikelNr (exakt)", idxArtikelNr);
-        if (idxBezeichnung >= 0) colBox->addItem("Bezeichnung", idxBezeichnung);
-        if (idxBestand >= 0)     colBox->addItem("Bestand", idxBestand);
-        if (idxRegalNr >= 0)     colBox->addItem("RegalNr", idxRegalNr);
-        if (idxLieferantNr >= 0) colBox->addItem("LieferantNr", idxLieferantNr);
-        if (idxKategorie >= 0)   colBox->addItem("Kategorie", idxKategorie);
-
-        auto *searchEdit = new QLineEdit(lagerPage);
-        searchEdit->setObjectName("lagerSearchEdit");
-        searchEdit->setPlaceholderText("Suchen …  (Strg+F)");
-        searchEdit->setClearButtonEnabled(true);
-
-        auto *refreshBtn = new QPushButton("Aktualisieren", lagerPage);
-        refreshBtn->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
-
-        auto *lowOnlyChk = new QCheckBox("Nur knapper Bestand", lagerPage);
-        lowOnlyChk->setObjectName("lagerLowOnly");
-        lowOnlyChk->setToolTip("Nur Artikel unter dem Mindestbestand anzeigen");
-
-        auto *infoLabel = new QLabel(lagerPage);
-        infoLabel->setObjectName("lagerInfoLabel");
-        infoLabel->setProperty("role", "chip");
-
-        topBar->addWidget(colBox);
-        topBar->addWidget(searchEdit, 1);
-        topBar->addWidget(lowOnlyChk);
-        topBar->addWidget(infoLabel);
-        topBar->addWidget(refreshBtn);
-
-        if (auto *boxLayout = qobject_cast<QBoxLayout*>(pageLayout))
-            boxLayout->insertLayout(0, topBar);
-
-        connect(refreshBtn, &QPushButton::clicked, this, &MainWindow::refreshLagermitarbeiterTable);
-    }
-
-    auto *proxyModel = new TableModels::SmartProxyModel(lagerArtikelModel);
-    proxyModel->setSourceModel(lagerArtikelModel);
-    proxyModel->setHighlightLowStock(true);
-    lagerProxy = proxyModel;
-
-    UiHelpers::polishTable(ui->tableView_user2);
-    ui->tableView_user2->setModel(proxyModel);
-    refreshLagermitarbeiterTable();
-    UiHelpers::restoreHeaderState(ui->tableView_user2, "lager");
-
-    if (auto *chk = lagerPage->findChild<QCheckBox*>("lagerLowOnly")) {
-        chk->setChecked(false);
-        disconnect(chk, &QCheckBox::toggled, nullptr, nullptr);
-        connect(chk, &QCheckBox::toggled, proxyModel, [proxyModel](bool on) { proxyModel->setOnlyLowStock(on); });
-    }
-
-    const int artikelNrCol = lagerArtikelModel->fieldIndex("artikel_id");
-    auto applyFilter = [lagerPage, proxyModel, artikelNrCol]() {
-        auto *edit = lagerPage->findChild<QLineEdit*>("lagerSearchEdit");
-        auto *box  = lagerPage->findChild<QComboBox*>("lagerColBox");
-        if (!edit || !box) return;
-
-        const int col = box->currentData().toInt();
-        const QString text = edit->text().trimmed();
-        proxyModel->setFilterKeyColumn(col);
-
-        if (col == artikelNrCol && artikelNrCol >= 0 && !text.isEmpty())
-            proxyModel->setFilterRegularExpression(QRegularExpression("^" + QRegularExpression::escape(text) + "$"));
-        else
-            proxyModel->setFilterFixedString(text);
-    };
-
-    if (auto *searchEdit = lagerPage->findChild<QLineEdit*>("lagerSearchEdit")) {
-        disconnect(searchEdit, &QLineEdit::textChanged, nullptr, nullptr);
-        connect(searchEdit, &QLineEdit::textChanged, proxyModel, applyFilter);
-    }
-    if (auto *colBox = lagerPage->findChild<QComboBox*>("lagerColBox")) {
-        disconnect(colBox, &QComboBox::currentIndexChanged, nullptr, nullptr);
-        connect(colBox, &QComboBox::currentIndexChanged, proxyModel, applyFilter);
-    }
-
-    disconnect(ui->tableView_user2, &QTableView::clicked, nullptr, nullptr);
-    connect(ui->tableView_user2, &QTableView::clicked, this, [this, proxyModel](const QModelIndex &proxyIdx) {
-        const QModelIndex sourceIdx = proxyModel->mapToSource(proxyIdx);
-        const QString artNr = lagerArtikelModel->record(sourceIdx.row()).value("artikel_id").toString();
-
-        ui->teilnr_2->setText(artNr);
-        ui->artikel_nr->setText(artNr);
-        ui->anzahl_2->setFocus();
-    });
+    m_warehouseView.setup(ui->tableView_user2, ui->stackedWidget->widget(1),
+                          m_session.personalNumber(), m_dbManager.database());
     UiRedesign::transformLagermitarbeiterUI(ui, ui->stackedWidget->widget(1));
 }
 
@@ -1578,19 +1364,7 @@ void MainWindow::on_zubuchen_pb_released()
 
 void MainWindow::selectArticleInLager(const QString &artikelId)
 {
-    if (!lagerProxy || !lagerArtikelModel || artikelId.isEmpty())
-        return;
-    const int col = lagerArtikelModel->fieldIndex("artikel_id");
-    if (col < 0)
-        return;
-    for (int r = 0; r < lagerProxy->rowCount(); ++r) {
-        const QModelIndex idx = lagerProxy->index(r, col);
-        if (idx.data().toString() == artikelId) {
-            ui->tableView_user2->selectRow(r);
-            ui->tableView_user2->scrollTo(idx, QAbstractItemView::PositionAtCenter);
-            return;
-        }
-    }
+    m_warehouseView.selectArticle(artikelId);
 }
 
 void MainWindow::fillPersonalNr()
@@ -1600,7 +1374,7 @@ void MainWindow::fillPersonalNr()
         ui->persnr_user3_lineeedit, ui->persnr_user3_lineeedit_2, ui->persnr_user3_lineeedit_4
     };
     for (QLineEdit *e : edits) {
-        e->setText(currentPersonalNr);
+        e->setText(m_session.personalNumber());
         e->setReadOnly(true);
         e->setToolTip("Ihre Personalnummer (wird automatisch eingetragen)");
     }
@@ -1718,11 +1492,7 @@ void MainWindow::prepareUi()
         if (page == 1) {
             refreshLagermitarbeiterTable();
         } else if (page == 2) {
-            for (auto *m : kaufModels) {
-                m->select();
-                while (m->canFetchMore())
-                    m->fetchMore();
-            }
+            m_purchasingView.refresh();
         }
         statusBar()->showMessage("Daten aktualisiert.", 3000);
     });
@@ -1775,9 +1545,9 @@ void MainWindow::updateTabDirtyMarker(int index)
 
 void MainWindow::saveTableLayouts()
 {
-    if (currentUserTyp == "Lagermitarbeiter") {
+    if (m_session.role() == SessionController::Role::Warehouse) {
         UiHelpers::saveHeaderState(ui->tableView_user2, "lager");
-    } else if (currentUserTyp == "Kaufleute") {
+    } else if (m_session.role() == SessionController::Role::Purchasing) {
         UiHelpers::saveHeaderState(ui->artikel_View, "kauf_artikel");
         UiHelpers::saveHeaderState(ui->transaktionen_View, "kauf_transaktionen");
         UiHelpers::saveHeaderState(ui->lieferanten_View, "kauf_lieferanten");

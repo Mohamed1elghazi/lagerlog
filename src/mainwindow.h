@@ -30,7 +30,10 @@
 
 #include "anmeldeseite.h"
 #include "databasemanager.h"
+#include "purchasingviewcontroller.h"
+#include "sessioncontroller.h"
 #include "tablemodels.h"
+#include "warehouseviewcontroller.h"
 
 class QPushButton;
 class QProcess;
@@ -78,8 +81,7 @@ private:
     void checkInventoryDashboardStartup();
     void stopInventoryDashboard();
 
-    QString currentPersonalNr;
-    QString currentUserTyp;
+    SessionController m_session;
     QLabel *userStatusLabel = nullptr;
     QPushButton *themeBtn = nullptr;
     QPushButton *dashboardBtn = nullptr;
@@ -88,10 +90,9 @@ private:
     QString dashboardProcessOutput;
     int dashboardStartupChecks{0};
     bool dashboardReady{false};
-    TableModels::SmartProxyModel *lagerProxy = nullptr;
-    QList<QSqlRelationalTableModel*> kaufModels{};
+    PurchasingViewController m_purchasingView;
+    WarehouseViewController m_warehouseView;
     bool sessionWarningShown{false};
-    QSqlRelationalTableModel *lagerArtikelModel = nullptr;
     void refreshLagermitarbeiterTable();
 
 public slots:
