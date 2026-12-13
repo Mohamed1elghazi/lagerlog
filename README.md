@@ -2,6 +2,8 @@
 
 A desktop application for managing a production warehouse, built with **C++17**, **Qt (Widgets & SQL)** and **MySQL / MariaDB**. It features role-based screens, stored-procedure based stock bookings, salted password hashing and an inactivity auto-logout. The UI is in German.
 
+> **New in 1.1.0:** light/dark theme, searchable number fields, input validation, low-stock highlighting, unsaved-changes protection and more. See [CHANGELOG.md](CHANGELOG.md).
+
 ## Features
 
 ### Role-based UI (`Typ` column of `mitarbeiter`)
@@ -17,7 +19,7 @@ All bookings go through stored procedures defined in `database/setup_produktions
 ### Usability
 * **Light and dark theme** (button in the top bar, remembered between starts); one central stylesheet in `src/theme.h`.
 * **Searchable number fields:** article, raw material, assembly, supplier and carrier numbers can be picked from a list by typing the number *or* the name.
-* **Input validation** with the offending field highlighted, plain-language error messages instead of raw SQL errors, and a confirmation dialog for orders, sales and price changes. Money values accept `19,90` and `19.90`.
+* **Input validation** with the offending field highlighted, plain-language error messages, and database details for unexpected booking failures to help identify the cause. Orders, sales and price changes require confirmation. Money values accept `19,90` and `19.90`.
 * **Personnel number** is filled in automatically and read-only.
 * **Warehouse view:** rows below the minimum stock are highlighted, "only low stock" filter, the booked article is selected after a booking.
 * **Purchasing view:** search box on every list, plus type and time-range filters for transactions.
@@ -42,6 +44,17 @@ All bookings go through stored procedures defined in `database/setup_produktions
 ### Other
 * CSV export of the currently visible table (`;`-delimited, UTF-8 with BOM for Excel).
 * **Local database auto-start:** if nothing listens on the configured host/port, `LocalDbRunner` can start a local MariaDB/MySQL, initialise its data directory and import the seed script on first run.
+
+### Existing database upgrades
+
+Do not re-run `database/setup_produktionslager.sql` to repair an existing
+database: it drops and recreates the application tables. Stop the app, back up
+the database, and apply the numbered migration in
+`database/migrations/` with a database administrator account instead. Migration
+`001_article_fields_and_procedures.sql` adds the nullable `masse` and
+`regal_nr` columns and installs the four application procedures without
+rewriting existing inventory rows. The migration records its ID in
+`app_schema_migrations`; future schema changes should use a new numbered file.
 
 ## Project structure
 
@@ -79,6 +92,7 @@ The optional Streamlit companion runs separately from the Qt desktop app and
 shows a read-only inventory dashboard.
 
 1. In VS Code, select your Python interpreter.
+
 2. Copy `config.example.ini` to `config.ini` in the project root and configure
    the database connection. For safer access, use a database account with only
    `SELECT` permission on the `artikel` table. Alternatively, set `DB_HOST`,
@@ -88,8 +102,16 @@ shows a read-only inventory dashboard.
    dependencies** from the same menu.
 
 Both tasks use the current workspace folder, so they work without a fixed
-project path. The dashboard caches results for 30 seconds; use **Daten
+project path.
+
+The dashboard refreshes its cached data every 30 seconds; use **Daten
 aktualisieren** to refresh immediately. `config.ini` is excluded from Git.
+After rebuilding the Qt app, admins and `Kaufleute` can also start it with the
+**Lager-Dashboard** button in the top bar. The app opens the local browser and
+stops the dashboard when the user logs out or exits. Python and the Streamlit
+dependencies must be available to the Qt process. On Windows it prefers
+`py -3` over `python` on `PATH`. Set `STREAMLIT_PYTHON` to an interpreter
+path to override this if needed.
 
 ### Private online access
 

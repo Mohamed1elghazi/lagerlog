@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(Produktionslager VERSION 1.0.0 LANGUAGES CXX)
+project(Produktionslager VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -65,4 +65,15 @@ add_custom_command(TARGET Produktionslager POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${CMAKE_CURRENT_SOURCE_DIR}/config.example.ini
             $<TARGET_FILE_DIR:Produktionslager>
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/streamlit_app.py
+            $<TARGET_FILE_DIR:Produktionslager>
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/requirements-streamlit.txt
+            $<TARGET_FILE_DIR:Produktionslager>
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+            $<TARGET_FILE_DIR:Produktionslager>/database/migrations
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/database/migrations/001_article_fields_and_procedures.sql
+            $<TARGET_FILE_DIR:Produktionslager>/database/migrations/001_article_fields_and_procedures.sql
 )

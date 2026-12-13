@@ -33,6 +33,7 @@
 #include "tablemodels.h"
 
 class QPushButton;
+class QProcess;
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -73,11 +74,20 @@ private:
     void abmeldenUndWechseln();
     void passwortAendernDialog();
     void exportCurrentTableToCsv();
+    void openInventoryDashboard();
+    void checkInventoryDashboardStartup();
+    void stopInventoryDashboard();
 
     QString currentPersonalNr;
     QString currentUserTyp;
     QLabel *userStatusLabel = nullptr;
     QPushButton *themeBtn = nullptr;
+    QPushButton *dashboardBtn = nullptr;
+    QProcess *dashboardProcess = nullptr;
+    QTimer *dashboardStartupTimer = nullptr;
+    QString dashboardProcessOutput;
+    int dashboardStartupChecks{0};
+    bool dashboardReady{false};
     TableModels::SmartProxyModel *lagerProxy = nullptr;
     QList<QSqlRelationalTableModel*> kaufModels{};
     bool sessionWarningShown{false};

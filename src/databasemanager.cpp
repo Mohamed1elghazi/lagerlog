@@ -89,7 +89,13 @@ AuthResult DatabaseManager::authenticateUser(const QString &personalNr, const QS
     query.prepare("SELECT Typ, Name, Passwort FROM mitarbeiter WHERE PersonalNr = :pnr");
     query.bindValue(":pnr", personalNr.trimmed());
 
-    if (!query.exec() || !query.next()) {
+    if (!query.exec()) {
+        result.errorMessage = "Die Anmeldung konnte nicht geprüft werden. "
+                              "Bitte Verbindung und Datenbank prüfen.";
+        return result;
+    }
+
+    if (!query.next()) {
         result.errorMessage = "Ungültige Personalnummer oder falsches Passwort.";
         return result;
     }
@@ -108,7 +114,11 @@ AuthResult DatabaseManager::authenticateUser(const QString &personalNr, const QS
         migrateQuery.prepare("UPDATE mitarbeiter SET Passwort = :newHash WHERE PersonalNr = :pnr");
         migrateQuery.bindValue(":newHash", SecurityHelper::hashPassword(plainPassword));
         migrateQuery.bindValue(":pnr", personalNr.trimmed());
-        migrateQuery.exec();
+        if (!migrateQuery.exec()) {
+            result.errorMessage = "Anmeldung erfolgreich, aber das alte Passwort-Format "
+                                  "konnte nicht aktualisiert werden. Bitte Administrator kontaktieren.";
+            return result;
+        }
     }
 
     result.success = true;
@@ -144,8 +154,30 @@ bool DatabaseManager::changePassword(const QString &personalNr, const QString &o
 
 bool DatabaseManager::callProcedure(const QString &sqlCall, const QVariantList &params, QString &outError)
 {
+    outError.clear();
+    if (!m_db.transaction()) {
+        outError = m_db.lastError().text();
+        if (outError.isEmpty())
+            outError = "Could not start a database transaction.";
+        return false;
+    }
+
+    auto rollback = [&]() {
+        if (!m_db.rollback()) {
+            const QString rollbackError = m_db.lastError().text();
+            outError += "\nRollback failed";
+            if (!rollbackError.isEmpty())
+                outError += ": " + rollbackError;
+        }
+    };
+
     QSqlQuery query(m_db);
-    query.prepare(sqlCall);
+    if (!query.prepare(sqlCall)) {
+        outError = query.lastError().text();
+        query.finish();
+        rollback();
+        return false;
+    }
 
     for (int i = 0; i < params.size(); ++i) {
         query.bindValue(i, params.at(i));
@@ -153,8 +185,20 @@ bool DatabaseManager::callProcedure(const QString &sqlCall, const QVariantList &
 
     if (!query.exec()) {
         outError = query.lastError().text();
+        query.finish();
+        rollback();
         return false;
     }
+
+    query.finish();
+    if (!m_db.commit()) {
+        outError = m_db.lastError().text();
+        if (outError.isEmpty())
+            outError = "Could not commit the database transaction.";
+        rollback();
+        return false;
+    }
+
     return true;
 }
 

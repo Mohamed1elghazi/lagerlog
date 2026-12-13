@@ -68,7 +68,7 @@ public:
     void setOnlyLowStock(bool on)
     {
         m_onlyLow = on;
-        invalidateFilter();
+        invalidate();
     }
 
     void setTypeColumn(const QString &name)
@@ -86,13 +86,13 @@ public:
     void setTypeValue(const QString &value)
     {
         m_typeValue = value;
-        invalidateFilter();
+        invalidate();
     }
 
     void setMaxAgeDays(int days)
     {
         m_days = days;
-        invalidateFilter();
+        invalidate();
     }
 
     QStringList distinctTypeValues() const
@@ -208,7 +208,10 @@ inline QFrame *buildFilterBar(SmartProxyModel *proxy, bool withTypeAndDate)
 
     auto *search = new QLineEdit(bar);
     search->setObjectName("filterSearchEdit");
-    search->setPlaceholderText("Suchen …  (Strg+F)");
+    search->setPlaceholderText(
+        withTypeAndDate
+            ? "z. B. Wareneingang Normteil, Artikel-Nr. 12, Personal-Nr. 5"
+            : "Suchen …  (Strg+F)");
     search->setClearButtonEnabled(true);
     lay->addWidget(search, 1);
 
