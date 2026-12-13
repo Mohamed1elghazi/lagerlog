@@ -1,0 +1,61 @@
+<RCC>
+    <qresource prefix="/:">
+        <file>addrow (2).png</file>
+        <file>addrow.png</file>
+        <file>anmelden.png</file>
+        <file>aus_einblenden.png</file>
+        <file>column.png</file>
+        <file>copyedit.png</file>
+        <file>database.png</file>
+        <file>Database-Server-.png</file>
+        <file>fileload.png</file>
+        <file>filesave.png</file>
+        <file>fotos.qrc</file>
+        <file>go.png</file>
+        <file>help.png</file>
+        <file>Icons.qrc</file>
+        <file>information-icon.png</file>
+        <file>kennnummer.png</file>
+        <file>note.png</file>
+        <file>personr.png</file>
+        <file>pic.qrc</file>
+        <file>query.png</file>
+        <file>query-exec.png</file>
+        <file>refresh.png</file>
+        <file>remove.png</file>
+        <file>revert.png</file>
+        <file>sign in .png</file>
+        <file>submit.png</file>
+        <file>suchen.png</file>
+        <file>table.png</file>
+        <file>tablesys.png</file>
+        <file>trash.png</file>
+        <file>unhide.png</file>
+        <file>blueradio.ico</file>
+        <file>db_update.ico</file>
+        <file>dialog-accept.ico</file>
+        <file>dialog-cancel-2.ico</file>
+        <file>dialog-more.ico</file>
+        <file>dialog-ok-2.ico</file>
+        <file>dialog-ok-4.ico</file>
+        <file>edit-user.ico</file>
+        <file>emblem-documents.ico</file>
+        <file>family.ico</file>
+        <file>games-hint.ico</file>
+        <file>icons8-password-64 (1).png</file>
+        <file>icons8-password-64.png</file>
+        <file>icons8-sql-32.png</file>
+        <file>icons8-user-64.png</file>
+        <file>warehouse (1).png</file>
+        <file>warehouse.png</file>
+        <file>warehaus.png</file>
+        <file>warehaus_2.png</file>
+        <file>no.png</file>
+        <file>yes.png</file>
+        <file>dialog-cancel-3.ico</file>
+        <file>document-close.ico</file>
+        <file>dialog-no-2.png</file>
+        <file>dialog-yes-2.png</file>
+        <file>dialog-no-2.ico</file>
+    </qresource>
+</RCC>

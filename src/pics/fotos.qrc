@@ -1,0 +1,35 @@
+<RCC>
+    <qresource prefix="/">
+        <file>addrow (2).png</file>
+        <file>addrow.png</file>
+        <file>anmelden.png</file>
+        <file>aus_einblenden.png</file>
+        <file>column.png</file>
+        <file>copyedit.png</file>
+        <file>database.png</file>
+        <file>Database-Server-.png</file>
+        <file>fileload.png</file>
+        <file>filesave.png</file>
+        <file>fotos.qrc</file>
+        <file>go.png</file>
+        <file>help.png</file>
+        <file>Icons.qrc</file>
+        <file>information-icon.png</file>
+        <file>kennnummer.png</file>
+        <file>note.png</file>
+        <file>personr.png</file>
+        <file>query.png</file>
+        <file>query-exec.png</file>
+        <file>refresh.png</file>
+        <file>remove.png</file>
+        <file>revert.png</file>
+        <file>sign in .png</file>
+        <file>submit.png</file>
+        <file>suchen.png</file>
+        <file>table.png</file>
+        <file>tablesys.png</file>
+        <file>trash.png</file>
+        <file>unhide.png</file>
+    </qresource>
+    <qresource prefix="/new/prefix1"/>
+</RCC>
