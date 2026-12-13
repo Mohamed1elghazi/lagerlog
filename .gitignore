@@ -1,0 +1,27 @@
+# Build output
+build/
+build-*/
+out/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+*.exe
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+
+# Qt generated / IDE
+*.autosave
+CMakeLists.txt.user*
+*.pro.user*
+.vs/
+.vscode/
+.idea/
+
+# Local configuration (contains credentials)
+config.ini
+
+# Local database files
+mariadb_data/
